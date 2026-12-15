@@ -86,7 +86,13 @@ jobs:
       - name: Install Wails
         run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.2
       - name: Install NSIS
-        run: choco install nsis --no-progress
+        run: |
+          choco install nsis --no-progress
+          $nsisPath = Join-Path ${env:ProgramFiles(x86)} "NSIS\Bin"
+          if (-not (Test-Path (Join-Path $nsisPath "makensis.exe"))) {
+            throw "NSIS was installed but makensis.exe was not found at $nsisPath"
+          }
+          Add-Content -Path $env:GITHUB_PATH -Value $nsisPath
       - name: Install frontend dependencies
         run: npm --prefix frontend ci
       - name: Build frontend
