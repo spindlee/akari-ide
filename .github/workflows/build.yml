@@ -29,12 +29,16 @@ jobs:
           sudo apt-get install -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
       - name: Install Wails
         run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.2
+      - name: Install frontend dependencies
+        run: npm --prefix frontend ci
+      - name: Build frontend
+        run: npm --prefix frontend run build
       - name: Test Go backend
         run: go test ./...
       - name: Build Linux desktop app
         run: |
           export PATH="$(go env GOPATH)/bin:$PATH"
-          wails build -platform linux/amd64 -tags webkit2_41
+          wails build -platform linux/amd64 -tags webkit2_41 -s
       - name: Package Linux app
         run: |
           mkdir -p dist/appdir/usr/bin dist/appdir/usr/share/applications dist/appdir/usr/share/icons/hicolor/scalable/apps
@@ -74,12 +78,16 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install Wails
         run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.2
+      - name: Install frontend dependencies
+        run: npm --prefix frontend ci
+      - name: Build frontend
+        run: npm --prefix frontend run build
       - name: Test Go backend
         run: go test ./...
       - name: Build Windows desktop app
         run: |
           $env:Path += ";" + (Join-Path (go env GOPATH) "bin")
-          wails build -platform windows/amd64 -webview2 embed
+          wails build -platform windows/amd64 -webview2 embed -s
       - uses: actions/upload-artifact@v4
         with:
           name: akari-ide-windows-amd64
@@ -97,6 +105,8 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
