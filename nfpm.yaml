@@ -1,0 +1,26 @@
+name: akari-ide
+arch: amd64
+platform: linux
+version: 0.1.0
+section: devel
+priority: optional
+maintainer: AKARI IDE contributors
+description: Cross-platform development environment
+contents:
+  - src: build/bin/akari-ide
+    dst: /usr/bin/akari-ide
+    file_info:
+      mode: 0755
+  - src: packaging/akari-ide.desktop
+    dst: /usr/share/applications/akari-ide.desktop
+  - src: packaging/akari-ide.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/akari-ide.svg
+overrides:
+  deb:
+    depends:
+      - libgtk-3-0
+      - libwebkit2gtk-4.1-0
+  rpm:
+    depends:
+      - gtk3
+      - webkit2gtk4.1

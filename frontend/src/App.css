@@ -1,0 +1,64 @@
+:root { font-family: Inter, "Segoe UI", sans-serif; }
+.akari {
+  --black: #101012; --graphite: #1b1b1f; --red: #d9363e; --accent: #f04b4f;
+  --orange: #d66a3d; --white: #f4f0ec; --gray: #85838a;
+  height: 100vh; display: grid; grid-template-rows: 42px minmax(0, 1fr) 190px 24px;
+  overflow: hidden; background: var(--black); color: var(--white);
+}
+.app-theme-light { --black: #f4f0ec; --graphite: #e8e4de; --white: #18181b; --gray: #666269; background: var(--black); color: var(--white); }
+button, input { font: inherit; }
+button { color: inherit; }
+.titlebar { display: grid; grid-template-columns: 220px 1fr auto; align-items: center; background: #18181b; border-bottom: 1px solid #29292e; height: 42px; -webkit-app-region: drag; }
+.app-theme-light .titlebar { background: #eeebe6; border-color: #d3cec6; }
+.brand { display: flex; align-items: center; gap: 8px; padding-left: 12px; letter-spacing: .14em; font-size: 12px; }
+.brand-mark, .empty-mark { display: grid; place-items: center; width: 25px; height: 25px; background: var(--red); clip-path: polygon(50% 0, 94% 22%, 94% 74%, 50% 100%, 6% 74%, 6% 22%); color: white; font-weight: 900; }
+.project-name { font-size: 12px; color: #aaa7ad; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menubar { display: flex; height: 100%; -webkit-app-region: no-drag; }
+.menubar button { border: 0; background: transparent; padding: 0 11px; font-size: 12px; cursor: pointer; color: #bbb8bc; }
+.menubar button:hover { color: white; background: #25252a; }
+.app-theme-light .menubar button { color: #555158; }
+.workspace { display: grid; grid-template-columns: 46px 220px minmax(0, 1fr); min-height: 0; }
+.activitybar { background: #151518; border-right: 1px solid #29292e; display: flex; flex-direction: column; align-items: center; padding-top: 7px; gap: 4px; }
+.app-theme-light .activitybar { background: #e9e5df; border-color: #d3cec6; }
+.activitybar button { width: 38px; height: 38px; border: 0; border-left: 2px solid transparent; background: transparent; color: #77747c; font-size: 18px; cursor: pointer; }
+.activitybar button.active { color: var(--accent); border-left-color: var(--accent); background: #1d1d21; }
+.app-theme-light .activitybar button.active { background: #ded9d2; }
+.sidebar { background: #18181b; border-right: 1px solid #29292e; min-width: 0; overflow: auto; }
+.app-theme-light .sidebar { background: #efebe5; border-color: #d3cec6; }
+.sidebar-heading { height: 38px; display: flex; align-items: center; justify-content: space-between; padding: 0 10px 0 12px; font-size: 10px; letter-spacing: .12em; color: #aaa7ad; }
+.sidebar-heading div { display: flex; }
+.sidebar-heading button { border: 0; background: transparent; cursor: pointer; color: #aaa7ad; font-size: 16px; padding: 3px 5px; }
+.tree-row { width: 100%; height: 25px; border: 0; background: transparent; display: flex; align-items: center; gap: 5px; text-align: left; cursor: pointer; color: #d6d2d5; font-size: 12px; overflow: hidden; white-space: nowrap; }
+.app-theme-light .tree-row { color: #37343a; }
+.tree-row:hover { background: #25252a; }
+.app-theme-light .tree-row:hover { background: #ded9d2; }
+.tree-icon { width: 10px; color: #85838a; flex: none; }
+.tree-loading { height: 24px; color: #85838a; font-size: 11px; }
+.open-project { margin: 12px; padding: 8px 10px; border: 1px solid #3a393f; border-radius: 4px; background: #202024; cursor: pointer; }
+.app-theme-light .open-project { background: #ded9d2; border-color: #c7c1b8; }
+.planned-state { margin: 12px; color: #85838a; font-size: 12px; line-height: 1.5; }
+.editor-area { min-width: 0; min-height: 0; background: #111114; }
+.app-theme-light .editor-area { background: #faf8f5; }
+.tabs { height: 34px; display: flex; overflow-x: auto; background: #18181b; border-bottom: 1px solid #29292e; }
+.app-theme-light .tabs { background: #eeebe6; border-color: #d3cec6; }
+.tab { min-width: 130px; max-width: 220px; height: 34px; border: 0; border-right: 1px solid #29292e; border-top: 2px solid transparent; background: #1b1b1f; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 8px 0 12px; font-size: 12px; cursor: pointer; }
+.tab.active { border-top-color: var(--red); background: #111114; }
+.app-theme-light .tab { background: #e8e4de; border-color: #d3cec6; }
+.app-theme-light .tab.active { background: #faf8f5; }
+.tab-close { opacity: .6; font-size: 15px; }
+.empty-editor { height: calc(100% - 34px); display: flex; flex-direction: column; align-items: center; justify-content: center; color: #85838a; }
+.empty-mark { width: 58px; height: 58px; margin-bottom: 8px; font-size: 24px; opacity: .9; }
+.empty-editor h1 { margin: 8px; color: #d6d2d5; font-size: 18px; letter-spacing: .12em; }
+.empty-editor button { margin-top: 8px; border: 1px solid #45424a; border-radius: 4px; background: #202024; padding: 8px 14px; cursor: pointer; }
+.bottom-panel { min-height: 0; border-top: 1px solid #29292e; background: #111114; display: grid; grid-template-rows: 34px minmax(0, 1fr); }
+.app-theme-light .bottom-panel { background: #faf8f5; border-color: #d3cec6; }
+.panel-header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #29292e; }
+.panel-header button { height: 34px; border: 0; border-bottom: 2px solid transparent; background: transparent; padding: 0 10px; color: #85838a; font-size: 10px; letter-spacing: .08em; cursor: pointer; }
+.panel-header button.active { color: #d6d2d5; border-bottom-color: var(--red); }
+.run-controls { display: flex; height: 34px; }
+.run-controls input { width: 180px; border: 0; border-left: 1px solid #29292e; outline: 0; background: #18181b; color: #f4f0ec; padding: 0 8px; font-size: 12px; }
+.app-theme-light .run-controls input { background: #eeebe6; color: #18181b; }
+.run-controls button { width: 34px; border-left: 1px solid #29292e; color: var(--accent); font-size: 12px; }
+.terminal-host { min-height: 0; padding: 4px 8px 0; }
+.statusbar { display: flex; align-items: center; gap: 14px; background: #d9363e; color: white; font-size: 11px; padding: 0 8px; }
+.status-message { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

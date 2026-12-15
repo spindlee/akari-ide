@@ -1,0 +1,108 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: Install Wails
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.2
+      - name: Test Go backend
+        run: go test ./...
+      - name: Build Linux desktop app
+        run: |
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          wails build -platform linux/amd64 -tags webkit2_41
+      - name: Package Linux app
+        run: |
+          mkdir -p dist/appdir/usr/bin dist/appdir/usr/share/applications dist/appdir/usr/share/icons/hicolor/scalable/apps
+          cp build/bin/akari-ide dist/appdir/usr/bin/akari-ide
+          cp packaging/akari-ide.desktop dist/appdir/usr/share/applications/akari-ide.desktop
+          cp packaging/akari-ide.svg dist/appdir/usr/share/icons/hicolor/scalable/apps/akari-ide.svg
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          nfpm package --config nfpm.yaml --packager deb --target dist/
+          nfpm package --config nfpm.yaml --packager rpm --target dist/
+      - name: Build AppImage
+        run: |
+          curl --fail --location --retry 3 \
+            https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage \
+            --output /tmp/appimagetool
+          chmod +x /tmp/appimagetool
+          cp packaging/akari-ide.desktop dist/appdir/akari-ide.desktop
+          cp packaging/akari-ide.svg dist/appdir/akari-ide.svg
+          ARCH=x86_64 /tmp/appimagetool --appimage-extract-and-run dist/appdir dist/akari-ide-x86_64.AppImage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: akari-ide-linux-amd64
+          path: dist/*
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install Wails
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.2
+      - name: Test Go backend
+        run: go test ./...
+      - name: Build Windows desktop app
+        run: |
+          $env:Path += ";" + (Join-Path (go env GOPATH) "bin")
+          wails build -platform windows/amd64 -webview2 embed
+      - uses: actions/upload-artifact@v4
+        with:
+          name: akari-ide-windows-amd64
+          path: build/bin/akari-ide.exe
+
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build Android APK
+        run: gradle --no-daemon :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: akari-ide-android-debug
+          path: android/app/build/outputs/apk/debug/*.apk

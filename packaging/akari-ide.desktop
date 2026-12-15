@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=AKARI IDE
+Comment=Cross-platform development environment
+Exec=/usr/bin/akari-ide
+Icon=akari-ide
+Terminal=false
+Type=Application
+Categories=Development;IDE;
+StartupNotify=true
