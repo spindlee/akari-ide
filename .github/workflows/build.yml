@@ -134,6 +134,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "$GITHUB_REF_NAME" release-assets/* \
+          mapfile -d '' assets < <(find release-assets -type f -print0)
+          if ((${#assets[@]} == 0)); then
+            echo "No package assets were downloaded" >&2
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
             --title "AKARI IDE $GITHUB_REF_NAME" \
             --generate-notes
