@@ -1,7 +1,4 @@
 build/bin
 node_modules
 frontend/dist
-android/.gradle
-android/local.properties
-android/app/build
 dist

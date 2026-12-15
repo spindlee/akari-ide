@@ -1,11 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import Editor from '@monaco-editor/react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import './App.css'
-import { OpenProject, ListDir, ReadFile, WriteFile, CreateFile, CreateDirectory, StartTerminal, TerminalWrite, StopTerminal, RunCommand, StopRun, DetectProject } from '../wailsjs/go/main/App'
-import { EventsOn, EventsOff } from '../wailsjs/runtime/runtime'
+import {
+  OpenProject, ListDir, ReadFile, WriteFile, CreateFile, CreateDirectory, StartTerminal,
+  TerminalWrite, StopTerminal, RunCommand, StopRun, DetectProject, SearchFiles,
+  GetGitStatus, GetGitDiff, StageGitFiles, CommitGitChanges, GetSettings, SaveSettings,
+  ListExtensions, ChooseExtensionFolder, InstallExtension, SetExtensionEnabled, RemoveExtension
+} from '../wailsjs/go/main/App'
+import { EventsOn } from '../wailsjs/runtime/runtime'
 
 type FileEntry = {
   name: string
@@ -21,14 +26,29 @@ type Tab = {
   dirty: boolean
 }
 
+type GitFile = { path: string, status: string }
+type GitState = { root: string, branch: string, files: GitFile[] }
+type SearchMatch = { path: string, line: number, content: string }
+type Extension = { id: string, name: string, version: string, description: string, enabled: boolean }
+type Settings = { theme: 'dark' | 'light', fontSize: number, wordWrap: boolean, minimap: boolean, autoSave: boolean, extensions: Record<string, boolean> }
+type MonacoEditorInstance = Parameters<NonNullable<ComponentProps<typeof Editor>['onMount']>>[0]
+
 function languageForFile(name: string) {
   const ext = name.split('.').pop()?.toLowerCase()
   const languages: Record<string, string> = {
-    go: 'go', ts: 'typescript', tsx: 'typescript', js: 'javascript', jsx: 'javascript',
-    py: 'python', java: 'java', kt: 'kotlin', dart: 'dart', c: 'c', h: 'c',
-    cpp: 'cpp', hpp: 'cpp', cs: 'csharp', rs: 'rust', php: 'php', html: 'html',
-    css: 'css', json: 'json', yaml: 'yaml', yml: 'yaml', md: 'markdown', sql: 'sql'
+    go: 'go', ts: 'typescript', tsx: 'typescript', mts: 'typescript', cts: 'typescript',
+    js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript',
+    py: 'python', pyw: 'python', java: 'java', kt: 'kotlin', kts: 'kotlin', dart: 'dart',
+    c: 'c', h: 'c', cpp: 'cpp', cc: 'cpp', cxx: 'cpp', hpp: 'cpp', hxx: 'cpp',
+    cs: 'csharp', rs: 'rust', php: 'php', html: 'html', htm: 'html', css: 'css',
+    scss: 'scss', less: 'less', json: 'json', jsonc: 'json', yaml: 'yaml', yml: 'yaml',
+    md: 'markdown', mdx: 'markdown', sql: 'sql', xml: 'xml', svg: 'xml', xhtml: 'xml',
+    sh: 'shell', bash: 'shell', zsh: 'shell', ps1: 'powershell', psm1: 'powershell',
+    rb: 'ruby', r: 'r', lua: 'lua', pl: 'perl', swift: 'swift', scala: 'scala',
+    toml: 'ini', ini: 'ini', conf: 'ini', dockerfile: 'dockerfile', makefile: 'makefile'
   }
+  if (name.toLowerCase() === 'dockerfile') return 'dockerfile'
+  if (name.toLowerCase() === 'makefile') return 'makefile'
   return languages[ext || ''] || 'plaintext'
 }
 
@@ -82,13 +102,59 @@ function App() {
   const [activePath, setActivePath] = useState('')
   const [status, setStatus] = useState('Ready')
   const [command, setCommand] = useState('')
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark')
   const [activity, setActivity] = useState('explorer')
+  const [settings, setSettings] = useState<Settings>({
+    theme: 'dark', fontSize: 14, wordWrap: false, minimap: true, autoSave: false, extensions: {}
+  })
+  const [settingsLoaded, setSettingsLoaded] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchMatches, setSearchMatches] = useState<SearchMatch[]>([])
+  const [gitState, setGitState] = useState<GitState | null>(null)
+  const [gitDiff, setGitDiff] = useState('')
+  const [gitDiffPath, setGitDiffPath] = useState('')
+  const [gitCommitMessage, setGitCommitMessage] = useState('')
+  const [extensions, setExtensions] = useState<Extension[]>([])
   const terminalHost = useRef<HTMLDivElement>(null)
   const terminal = useRef<Terminal | null>(null)
   const fitAddon = useRef<FitAddon | null>(null)
+  const editorRef = useRef<MonacoEditorInstance | null>(null)
 
   const activeTab = tabs.find(tab => tab.path === activePath)
+  const theme = settings.theme
+
+  useEffect(() => {
+    GetSettings().then(value => {
+      setSettings(value as Settings)
+      setSettingsLoaded(true)
+    }).catch(err => {
+      setStatus(`Could not load settings: ${String(err)}`)
+      setSettingsLoaded(true)
+    })
+  }, [])
+
+  useEffect(() => {
+    if (!settingsLoaded) return
+    const timer = window.setTimeout(() => {
+      SaveSettings(settings).catch(err => setStatus(`Could not save settings: ${String(err)}`))
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [settings, settingsLoaded])
+
+  useEffect(() => {
+    if (!settingsLoaded || !settings.autoSave) return
+    const dirty = tabs.filter(tab => tab.dirty)
+    if (!dirty.length) return
+    const timer = window.setTimeout(() => {
+      dirty.forEach(tab => {
+        WriteFile(tab.path, tab.content).then(() => {
+          setTabs(current => current.map(item =>
+            item.path === tab.path && item.content === tab.content ? { ...item, dirty: false } : item
+          ))
+        }).catch(err => setStatus(`Auto-save failed: ${String(err)}`))
+      })
+    }, 800)
+    return () => window.clearTimeout(timer)
+  }, [tabs, settings.autoSave, settingsLoaded])
 
   useEffect(() => {
     const xterm = new Terminal({
@@ -138,6 +204,7 @@ function App() {
     setStatus(path)
     await refresh(path)
     await StartTerminal(path).catch(err => setStatus(String(err)))
+    await refreshGit()
   }
 
   async function openFile(entry: FileEntry) {
@@ -200,7 +267,7 @@ function App() {
     }
     const detected = command.trim() || await DetectProject(project)
     if (!detected) {
-      setStatus('No Go, Python, or npm project command detected')
+      setStatus('No supported project command detected; enter a command to run it explicitly')
       return
     }
     setCommand(detected)
@@ -218,6 +285,114 @@ function App() {
     const remaining = tabs.filter(item => item.path !== path)
     setTabs(remaining)
     if (activePath === path) setActivePath(remaining.at(-1)?.path || '')
+  }
+
+  function updateSetting<K extends keyof Settings>(key: K, value: Settings[K]) {
+    setSettings(current => ({ ...current, [key]: value }))
+  }
+
+  async function searchProject() {
+    try {
+      setSearchMatches(await SearchFiles(searchQuery))
+      setStatus('Search complete')
+    } catch (err) {
+      setSearchMatches([])
+      setStatus(`Search failed: ${String(err)}`)
+    }
+  }
+
+  async function openMatch(match: SearchMatch) {
+    const path = `${project}/${match.path}`
+    await openFile({ name: match.path.split(/[\\/]/).pop() || match.path, path, isDir: false, size: 0 })
+    window.setTimeout(() => editorRef.current?.revealLineInCenter(match.line), 100)
+  }
+
+  async function refreshGit() {
+    if (!project) {
+      setGitState(null)
+      return
+    }
+    try {
+      setGitState(await GetGitStatus())
+    } catch (err) {
+      setGitState(null)
+      setStatus(`Git unavailable: ${String(err)}`)
+    }
+  }
+
+  async function showGitDiff(file: GitFile) {
+    const staged = file.status[0] !== ' ' && file.status[0] !== '?'
+    try {
+      setGitDiff(await GetGitDiff(file.path, staged))
+      setGitDiffPath(file.path)
+    } catch (err) {
+      setStatus(`Could not read diff: ${String(err)}`)
+    }
+  }
+
+  async function stageGitFile(file: GitFile) {
+    try {
+      await StageGitFiles([file.path])
+      await refreshGit()
+      setStatus(`Staged ${file.path}`)
+    } catch (err) {
+      setStatus(`Could not stage file: ${String(err)}`)
+    }
+  }
+
+  async function commitGitChanges() {
+    if (!gitCommitMessage.trim()) {
+      setStatus('Enter a commit message')
+      return
+    }
+    try {
+      await CommitGitChanges(gitCommitMessage)
+      setGitCommitMessage('')
+      setGitDiff('')
+      setStatus('Commit created')
+      await refreshGit()
+    } catch (err) {
+      setStatus(`Commit failed: ${String(err)}`)
+    }
+  }
+
+  async function refreshExtensions() {
+    try {
+      setExtensions(await ListExtensions())
+    } catch (err) {
+      setStatus(`Could not list extensions: ${String(err)}`)
+    }
+  }
+
+  async function installExtension() {
+    try {
+      const path = await ChooseExtensionFolder()
+      if (!path) return
+      await InstallExtension(path)
+      await refreshExtensions()
+      setStatus('Extension installed disabled; review it before enabling')
+    } catch (err) {
+      setStatus(`Extension install failed: ${String(err)}`)
+    }
+  }
+
+  async function toggleExtension(extension: Extension) {
+    try {
+      await SetExtensionEnabled(extension.id, !extension.enabled)
+      await refreshExtensions()
+    } catch (err) {
+      setStatus(`Could not update extension: ${String(err)}`)
+    }
+  }
+
+  async function uninstallExtension(extension: Extension) {
+    if (!window.confirm(`Remove extension "${extension.name}" from this computer?`)) return
+    try {
+      await RemoveExtension(extension.id)
+      await refreshExtensions()
+    } catch (err) {
+      setStatus(`Could not remove extension: ${String(err)}`)
+    }
   }
 
   useEffect(() => {
@@ -245,7 +420,7 @@ function App() {
           <button onClick={() => setActivity('explorer')}>View</button>
           <button onClick={runProject}>Run</button>
           <button onClick={saveActive}>Save</button>
-          <button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? 'Light' : 'Dark'}</button>
+          <button onClick={() => updateSetting('theme', theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? 'Light' : 'Dark'}</button>
         </nav>
       </header>
 
@@ -253,8 +428,9 @@ function App() {
         <aside className="activitybar">
           <button className={activity === 'explorer' ? 'active' : ''} onClick={() => setActivity('explorer')} title="Explorer">▦</button>
           <button className={activity === 'search' ? 'active' : ''} onClick={() => setActivity('search')} title="Search">⌕</button>
-          <button className={activity === 'git' ? 'active' : ''} onClick={() => setActivity('git')} title="Source Control">⑂</button>
-          <button className={activity === 'extensions' ? 'active' : ''} onClick={() => setActivity('extensions')} title="Extensions">◫</button>
+          <button className={activity === 'git' ? 'active' : ''} onClick={() => { setActivity('git'); refreshGit() }} title="Source Control">⑂</button>
+          <button className={activity === 'extensions' ? 'active' : ''} onClick={() => { setActivity('extensions'); refreshExtensions() }} title="Extensions">◫</button>
+          <button className={activity === 'settings' ? 'active' : ''} onClick={() => setActivity('settings')} title="Settings">⚙</button>
         </aside>
 
         <aside className="sidebar">
@@ -267,7 +443,80 @@ function App() {
               ? <FileTree entries={entries} onOpen={openFile} />
               : <button className="open-project" onClick={openProject}>Open Folder</button>
           )}
-          {activity !== 'explorer' && <div className="planned-state">{activity === 'search' ? 'Project search' : `${activity} integration`} is planned for the next MVP stage.</div>}
+          {activity === 'search' && (
+            <div className="sidebar-content">
+              <form className="search-form" onSubmit={event => { event.preventDefault(); searchProject() }}>
+                <input value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Search in project" />
+                <button type="submit" disabled={!project || !searchQuery.trim()}>Search</button>
+              </form>
+              {searchMatches.length === 0 && <div className="planned-state">{project ? 'Search text in project files. Skips dependencies and build output.' : 'Open a project to search.'}</div>}
+              {searchMatches.map((match, index) => (
+                <button className="search-result" key={`${match.path}:${match.line}:${index}`} onClick={() => openMatch(match)}>
+                  <strong>{match.path}:{match.line}</strong><span>{match.content.trim()}</span>
+                </button>
+              ))}
+              {searchMatches.length === 1000 && <div className="planned-state">Showing the first 1000 matches.</div>}
+            </div>
+          )}
+          {activity === 'git' && (
+            <div className="sidebar-content">
+              <div className="git-summary">
+                <span>{gitState ? `Branch: ${gitState.branch || '(detached HEAD)'}` : 'No Git repository'}</span>
+                <button onClick={refreshGit} title="Refresh Git status">↻</button>
+              </div>
+              {!gitState && <div className="planned-state">{project ? 'Git is unavailable or this folder is not a repository.' : 'Open a Git project first.'}</div>}
+              {gitState?.files.map(file => (
+                <div className="git-file" key={file.path}>
+                  <button className="git-file-name" onClick={() => showGitDiff(file)} title={file.path}>
+                    <span>{file.status}</span>{file.path}
+                  </button>
+                  <button onClick={() => stageGitFile(file)} title="Stage file">＋</button>
+                </div>
+              ))}
+              {gitState && gitState.files.length === 0 && <div className="planned-state">Working tree clean.</div>}
+              {gitState && (
+                <form className="commit-form" onSubmit={event => { event.preventDefault(); commitGitChanges() }}>
+                  <input value={gitCommitMessage} onChange={event => setGitCommitMessage(event.target.value)} placeholder="Commit message" />
+                  <button type="submit" disabled={!gitCommitMessage.trim()}>Commit staged</button>
+                </form>
+              )}
+              {gitDiffPath && <div className="diff-view"><strong>{gitDiffPath}</strong><pre>{gitDiff || 'No unstaged changes (new files must be staged to preview).'}</pre></div>}
+            </div>
+          )}
+          {activity === 'extensions' && (
+            <div className="sidebar-content">
+              <div className="extension-toolbar"><button onClick={installExtension}>Install from folder…</button><button onClick={refreshExtensions}>↻</button></div>
+              <div className="planned-state">Extensions are stored locally and are not executed by this MVP. Inspect extension files before trusting them.</div>
+              {extensions.map(extension => (
+                <div className="extension-card" key={extension.id}>
+                  <strong>{extension.name} <small>{extension.version}</small></strong>
+                  <span>{extension.description}</span>
+                  <code>{extension.id}</code>
+                  <div>
+                    <button onClick={() => toggleExtension(extension)}>{extension.enabled ? 'Disable' : 'Enable'}</button>
+                    <button onClick={() => uninstallExtension(extension)}>Remove</button>
+                  </div>
+                </div>
+              ))}
+              {extensions.length === 0 && <div className="planned-state">No local extensions installed.</div>}
+            </div>
+          )}
+          {activity === 'settings' && (
+            <div className="sidebar-content settings-form">
+              <label>Theme
+                <select value={settings.theme} onChange={event => updateSetting('theme', event.target.value as Settings['theme'])}>
+                  <option value="dark">Dark</option><option value="light">Light</option>
+                </select>
+              </label>
+              <label>Editor font size <span>{settings.fontSize}px</span>
+                <input type="range" min="10" max="32" value={settings.fontSize} onChange={event => updateSetting('fontSize', Number(event.target.value))} />
+              </label>
+              <label className="check-setting"><input type="checkbox" checked={settings.wordWrap} onChange={event => updateSetting('wordWrap', event.target.checked)} /> Word wrap</label>
+              <label className="check-setting"><input type="checkbox" checked={settings.minimap} onChange={event => updateSetting('minimap', event.target.checked)} /> Editor minimap</label>
+              <label className="check-setting"><input type="checkbox" checked={settings.autoSave} onChange={event => updateSetting('autoSave', event.target.checked)} /> Auto-save after 800 ms</label>
+              <div className="planned-state">Preferences are saved in your user configuration directory.</div>
+            </div>
+          )}
         </aside>
 
         <section className="editor-area">
@@ -285,10 +534,11 @@ function App() {
               theme={theme === 'dark' ? 'vs-dark' : 'vs'}
               language={languageForFile(activeTab.name)}
               value={activeTab.content}
+              onMount={editor => { editorRef.current = editor }}
               onChange={value => setTabs(current => current.map(tab =>
                 tab.path === activeTab.path ? { ...tab, content: value ?? '', dirty: value !== tab.content } : tab
               ))}
-              options={{ minimap: { enabled: true }, fontSize: 14, automaticLayout: true, wordWrap: 'off', folding: true }}
+              options={{ minimap: { enabled: settings.minimap }, fontSize: settings.fontSize, automaticLayout: true, wordWrap: settings.wordWrap ? 'on' : 'off', folding: true }}
             />
           ) : (
             <div className="empty-editor">
@@ -314,7 +564,7 @@ function App() {
       </section>
 
       <footer className="statusbar">
-        <span>{project ? '⑂ main' : 'No repository'}</span>
+        <span>{gitState ? `⑂ ${gitState.branch || 'detached'}` : project ? 'No repository' : 'No project'}</span>
         <span className="status-message">{status}</span>
         <span>{activeTab ? languageForFile(activeTab.name) : 'Plain Text'}</span>
         <span>UTF-8</span>

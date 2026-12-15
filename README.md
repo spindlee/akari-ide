@@ -1,53 +1,109 @@
 # AKARI IDE
 
-AKARI IDE is a desktop development environment built with Wails, Go, React,
-TypeScript, and Monaco Editor, with a separate native Android MVP.
+AKARI IDE is a cross-platform desktop development environment for Windows and
+Linux, built with Go, Wails, React, TypeScript, and Monaco Editor.
 
-## Status
+## Features
 
-Implemented and tested on Linux ARM:
-- open project folders and browse directories
-- create files and directories; edit/save text files
-- Monaco syntax editor, file tabs, and unsaved-change indicators
-- Bash PTY terminal and process stop controls
-- explicit Go, Python, and npm project commands
-- dark/light themes
+- Browse project folders; open and save files in Monaco with multiple tabs.
+- Project-wide text search, excluding common dependency/build directories and
+  binary files.
+- Git status, diff, file staging, branch display, and commits.
+- Integrated terminal and explicit command execution. Project scripts are
+  never run automatically on open.
+- Go, Python, Node.js/npm, TypeScript, Rust, Java, Kotlin/Gradle, Dart/Flutter,
+  CMake, Ruby, and PHP run-command detection where a recognizable project
+  marker is present. Commands can also be entered manually.
+- Monaco syntax highlighting for Go, Python, JavaScript/TypeScript, Java,
+  Kotlin, Dart, C/C++, C#, Rust, PHP, Ruby, Swift, Scala, Lua, Perl, R, SQL,
+  shell, PowerShell, HTML, CSS/SCSS, JSON, YAML, TOML/INI, XML, Dockerfiles,
+  Makefiles, and Markdown.
+- Dark/light theme, editor font size, word wrap, minimap, and optional
+  debounced auto-save. Preferences are stored in the user's config directory.
+- Local extension package discovery, installation, enable/disable, and removal.
 
-The Android Kotlin MVP uses Android's Storage Access Framework to browse
-user-selected folders and edit/save text files. It does not yet include a
-terminal, language services, or code execution.
+Extensions are installed disabled and are **not executed** by this MVP. Enabling
+an extension only records its state; an isolated extension runtime and
+permission model are not yet implemented. Inspect third-party files before
+installing them.
 
-Planned desktop features include full LSP/DAP integrations, Git, extensions,
-Marketplace/registry, and the developer portal.
+## Supported platforms and packages
 
-GitHub Actions successfully built the Windows x64 desktop app, Linux x64
-AppImage/DEB/RPM packages, and Android debug APK. The workflow artifacts are
-available from the repository's Actions page. The Android APK is debug-signed,
-not a production release; runtime testing on a physical Android device remains
-to be done.
+GitHub Actions builds Windows x64 and Linux x64 packages:
 
-## Run locally
+- Windows: portable `akari-ide-windows-x64.zip` (EXE plus README) and the
+  `akari-ide-windows-x64-setup.exe` NSIS installer.
+- Linux: AppImage, DEB, and RPM.
 
-Requirements: Go, Node.js, npm, GTK 3, and WebKitGTK 4.1.
+Create and push a version tag such as `v0.2.0` to build these packages and
+publish them as a GitHub Release. Pushes to `main` and pull requests run the
+same platform build jobs and upload downloadable workflow artifacts.
+
+The Linux packages require GTK 3 and WebKitGTK 4.1 at runtime; the AppImage
+does not bundle these system libraries. The Windows installer embeds the
+WebView2 runtime bootstrapper. Linux ARM builds are supported locally when GTK 3 and
+WebKitGTK 4.1 development files are installed.
+
+## Run from source
+
+Requirements: Go (version from `go.mod`), Node.js 22+, npm, GTK 3 development
+files, and WebKitGTK 4.1 development files on Linux.
 
 ```sh
+npm --prefix frontend ci
 wails dev
 ```
 
-## Build
+Build a Linux ARM desktop binary:
 
 ```sh
+npm --prefix frontend ci
 wails build -tags webkit2_41
 ```
 
-On Linux ARM with WebKitGTK 4.1, the binary is written to `build/bin/akari-ide`.
-Android build instructions are in [android/README.md](android/README.md).
-Linux packages require GTK 3 and WebKitGTK 4.1 runtime libraries. The AppImage
-does not bundle those platform libraries.
-
-## Test
+## Tests
 
 ```sh
 go test ./...
+npm --prefix frontend ci
 npm --prefix frontend run build
 ```
+
+The GitHub Actions workflow additionally compiles the Windows target and
+packages Linux x64 releases.
+
+## Extension package format
+
+An extension folder must contain an `extension.json` file:
+
+```json
+{
+  "id": "author.example-tool",
+  "name": "Example Tool",
+  "version": "1.0.0",
+  "description": "An example local extension"
+}
+```
+
+IDs use lowercase letters, digits, dots, underscores, and hyphens (maximum 64
+characters). Local installs are limited to 50 MB and reject symbolic links.
+The current UI treats extensions as metadata/content only.
+
+## Security and current limitations
+
+- Opening a folder does not execute its scripts. Run commands require an
+  explicit user action.
+- Git actions call the Git executable with separate arguments; commits include
+  only files the user staged.
+- Search caps its result count and file sizes and skips common generated
+  directories.
+- Language highlighting does not imply LSP diagnostics, completion, or
+  debugging. LSP/DAP, the Marketplace, an isolated extension runtime, and
+  project-wide workspace restoration are not implemented yet.
+- Extensions are not sandboxed and must not be trusted as executable add-ons.
+- The repository ships a simple original geometric AKARI mark. Character art
+  is not bundled as the application icon.
+
+See [docs/FEATURE_STATUS.md](docs/FEATURE_STATUS.md) for implementation status
+and [`.github/workflows/build.yml`](.github/workflows/build.yml) for packaging
+details.

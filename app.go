@@ -271,7 +271,112 @@ func (a *App) DetectProject(cwd string) string {
 			return "python3 " + name
 		}
 	}
+	for _, name := range []string{"main.js", "index.js"} {
+		if _, err := os.Stat(filepath.Join(cwd, name)); err == nil {
+			return "node " + name
+		}
+	}
+	for _, name := range []string{"main.ts", "index.ts"} {
+		if _, err := os.Stat(filepath.Join(cwd, name)); err == nil {
+			return "npx tsx " + name
+		}
+	}
+	for _, name := range []string{"Cargo.toml"} {
+		if _, err := os.Stat(filepath.Join(cwd, name)); err == nil {
+			return "cargo run"
+		}
+	}
+	for _, name := range []string{"pubspec.yaml"} {
+		if _, err := os.Stat(filepath.Join(cwd, name)); err == nil {
+			return "flutter run"
+		}
+	}
+	if _, gradleErr := os.Stat(filepath.Join(cwd, "build.gradle")); gradleErr == nil {
+		return gradleRunCommand(cwd)
+	}
+	if _, gradleErr := os.Stat(filepath.Join(cwd, "build.gradle.kts")); gradleErr == nil {
+		return gradleRunCommand(cwd)
+	}
+	for _, name := range []string{"pom.xml"} {
+		if _, err := os.Stat(filepath.Join(cwd, name)); err == nil {
+			return "mvn exec:java"
+		}
+	}
+	if projects, _ := filepath.Glob(filepath.Join(cwd, "*.csproj")); len(projects) > 0 {
+		return "dotnet run"
+	}
+	for _, name := range []string{"Main.java", "main.java"} {
+		if _, err := os.Stat(filepath.Join(cwd, name)); err == nil {
+			return "java " + name
+		}
+	}
+	for _, name := range []string{"main.dart", "bin/main.dart"} {
+		if _, err := os.Stat(filepath.Join(cwd, name)); err == nil {
+			return "dart run " + filepath.ToSlash(name)
+		}
+		for _, name := range []string{"main.swift"} {
+			if _, err := os.Stat(filepath.Join(cwd, name)); err == nil {
+				return "swift " + name
+			}
+		}
+	}
+	for _, name := range []string{"main.rb", "app.rb"} {
+		if _, err := os.Stat(filepath.Join(cwd, name)); err == nil {
+			return "ruby " + name
+		}
+	}
+	for _, name := range []string{"main.php", "index.php"} {
+		if _, err := os.Stat(filepath.Join(cwd, name)); err == nil {
+			return "php " + name
+		}
+	}
+	for _, name := range []string{"CMakeLists.txt"} {
+		if _, err := os.Stat(filepath.Join(cwd, name)); err == nil {
+			return "cmake -S . -B build && cmake --build build"
+		}
+	}
 	return ""
+}
+
+func gradleRunCommand(cwd string) string {
+	if goruntime.GOOS == "windows" {
+		if _, err := os.Stat(filepath.Join(cwd, "gradlew.bat")); err == nil {
+			return "gradlew.bat run"
+		}
+	} else if _, err := os.Stat(filepath.Join(cwd, "gradlew")); err == nil {
+		return "./gradlew run"
+	}
+	return "gradle run"
+}
+
+func (a *App) SearchFiles(query string) ([]SearchMatch, error) {
+	root := a.projectRoot
+	if root == "" {
+		return nil, errors.New("open a project folder before searching")
+	}
+	return SearchProject(root, query)
+}
+
+func (a *App) GetGitStatus() (GitState, error) {
+	return GitStatus(a.projectRoot)
+}
+
+func (a *App) GetGitDiff(path string, staged bool) (string, error) {
+	return GitDiff(a.projectRoot, path, staged)
+}
+
+func (a *App) StageGitFiles(paths []string) error {
+	return GitStage(a.projectRoot, paths)
+}
+
+func (a *App) CommitGitChanges(message string) error {
+	return GitCommit(a.projectRoot, message)
+}
+
+func (a *App) ChooseExtensionFolder() (string, error) {
+	return runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: "Select an AKARI extension folder",
+	})
 }
 
 func (a *App) GetPlatform() map[string]string {

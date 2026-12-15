@@ -3,6 +3,7 @@ name: Build
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -47,8 +48,11 @@ jobs:
           cp packaging/akari-ide.svg dist/appdir/usr/share/icons/hicolor/scalable/apps/akari-ide.svg
           go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
           export PATH="$(go env GOPATH)/bin:$PATH"
-          nfpm package --config nfpm.yaml --packager deb --target dist/
-          nfpm package --config nfpm.yaml --packager rpm --target dist/
+          PACKAGE_VERSION="0.1.0"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then PACKAGE_VERSION="${GITHUB_REF_NAME#v}"; fi
+          sed "s/^version: .*/version: ${PACKAGE_VERSION}/" nfpm.yaml > dist/nfpm.yaml
+          nfpm package --config dist/nfpm.yaml --packager deb --target dist/
+          nfpm package --config dist/nfpm.yaml --packager rpm --target dist/
       - name: Build AppImage
         run: |
           curl --fail --location --retry 3 \
@@ -61,7 +65,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: akari-ide-linux-amd64
-          path: dist/*
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.rpm
 
   windows:
     runs-on: windows-latest
@@ -78,6 +85,8 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install Wails
         run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.2
+      - name: Install NSIS
+        run: choco install nsis --no-progress
       - name: Install frontend dependencies
         run: npm --prefix frontend ci
       - name: Build frontend
@@ -87,32 +96,38 @@ jobs:
       - name: Build Windows desktop app
         run: |
           $env:Path += ";" + (Join-Path (go env GOPATH) "bin")
-          wails build -platform windows/amd64 -webview2 embed -s
+          wails build -platform windows/amd64 -webview2 embed -nsis -s
+      - name: Package Windows portable app
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path build/bin/akari-ide.exe, README.md -DestinationPath dist/akari-ide-windows-x64.zip
+          Copy-Item build/bin/akari-ide-amd64-installer.exe dist/akari-ide-windows-x64-setup.exe
       - uses: actions/upload-artifact@v4
         with:
-          name: akari-ide-windows-amd64
-          path: build/bin/akari-ide.exe
+          name: akari-ide-windows-x64
+          path: |
+            build/bin/akari-ide.exe
+            dist/*
 
-  android:
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows]
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: android
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/download-artifact@v4
         with:
-          distribution: temurin
-          java-version: 17
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
-      - name: Build Android APK
-        run: gradle --no-daemon :app:assembleDebug
-      - uses: actions/upload-artifact@v4
-        with:
-          name: akari-ide-android-debug
-          path: android/app/build/outputs/apk/debug/*.apk
+          pattern: akari-ide-*
+          path: release-assets
+          merge-multiple: true
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release-assets/* \
+            --title "AKARI IDE $GITHUB_REF_NAME" \
+            --generate-notes
