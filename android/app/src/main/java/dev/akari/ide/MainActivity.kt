@@ -5,7 +5,6 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
-import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -21,11 +20,10 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 
 class MainActivity : Activity() {
-    private val background = Color.rgb(16, 16, 18)
-    private val panel = Color.rgb(27, 27, 31)
-    private val foreground = Color.rgb(244, 240, 236)
-    private val muted = Color.rgb(133, 131, 138)
-    private val accent = Color.rgb(217, 54, 62)
+    private val backgroundColor = Color.rgb(16, 16, 18)
+    private val panelColor = Color.rgb(27, 27, 31)
+    private val textColor = Color.rgb(244, 240, 236)
+    private val mutedColor = Color.rgb(133, 131, 138)
 
     private lateinit var fileList: LinearLayout
     private lateinit var editor: EditText
@@ -44,14 +42,14 @@ class MainActivity : Activity() {
     private fun buildLayout() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(background)
+            setBackgroundColor(backgroundColor)
             setPadding(dp(12), dp(12), dp(12), dp(8))
         }
 
         root.addView(TextView(this).apply {
             text = "AKARI IDE"
             textSize = 20f
-            setTextColor(foreground)
+            setTextColor(textColor)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER_VERTICAL
         }, matchWidth(dp(42)))
@@ -66,7 +64,7 @@ class MainActivity : Activity() {
         status = TextView(this).apply {
             text = "Open a project folder to start."
             textSize = 12f
-            setTextColor(muted)
+            setTextColor(mutedColor)
             setPadding(dp(4), dp(4), dp(4), dp(8))
         }
         root.addView(status, matchWidth(dp(34)))
@@ -85,15 +83,15 @@ class MainActivity : Activity() {
             visibility = View.GONE
         }
         editorTitle = TextView(this).apply {
-            setTextColor(foreground)
+            setTextColor(textColor)
             textSize = 13f
             setPadding(dp(4), dp(8), dp(4), dp(8))
         }
         editorPane.addView(editorTitle, matchWidth(dp(36)))
         editor = EditText(this).apply {
-            setTextColor(foreground)
-            setHintTextColor(muted)
-            setBackgroundColor(panel)
+            setTextColor(textColor)
+            setHintTextColor(mutedColor)
+            setBackgroundColor(panelColor)
             gravity = Gravity.TOP or Gravity.START
             typeface = Typeface.MONOSPACE
             textSize = 14f
@@ -162,7 +160,7 @@ class MainActivity : Activity() {
             val row = TextView(this).apply {
                 text = (if (child.isDirectory) "▸  " else "    ") + (child.name ?: "Unnamed")
                 textSize = 14f
-                setTextColor(foreground)
+                setTextColor(textColor)
                 setPadding(dp(10), dp(11), dp(10), dp(11))
                 isSingleLine = true
                 setOnClickListener {
@@ -193,16 +191,6 @@ class MainActivity : Activity() {
                     if (data.size() + count > MAX_FILE_BYTES) {
                         throw IOException("Files over 5 MB are not opened.")
                     }
-
-                    private fun navigateUp() {
-                        if (folderStack.size > 1) {
-                            folderStack.removeAt(folderStack.lastIndex)
-                            currentFolder = folderStack.last()
-                            currentFile = null
-                            editorPane.visibility = View.GONE
-                            refreshFiles()
-                        }
-                    }
                     data.write(buffer, 0, count)
                 }
                 data.toString(Charsets.UTF_8.name())
@@ -214,6 +202,16 @@ class MainActivity : Activity() {
             showStatus("Editing ${file.name}")
         } catch (error: Exception) {
             showStatus("Could not open file: ${error.message}")
+        }
+    }
+
+    private fun navigateUp() {
+        if (folderStack.size > 1) {
+            folderStack.removeAt(folderStack.lastIndex)
+            currentFolder = folderStack.last()
+            currentFile = null
+            editorPane.visibility = View.GONE
+            refreshFiles()
         }
     }
 
@@ -268,8 +266,8 @@ class MainActivity : Activity() {
     private fun button(label: String, action: () -> Unit): Button =
         Button(this).apply {
             text = label
-            setTextColor(foreground)
-            setBackgroundColor(panel)
+            setTextColor(textColor)
+            setBackgroundColor(panelColor)
             setOnClickListener { action() }
         }
 

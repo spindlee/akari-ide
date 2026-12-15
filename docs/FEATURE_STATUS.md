@@ -9,8 +9,8 @@
 | Terminal | Tested | Real Bash PTY on Linux |
 | Go/Python/npm run | Tested | Explicit run command; no scripts run on open |
 | Themes | Tested | Dark/light toggle |
-| Android file editor | Implemented | Native Kotlin UI; uses the Storage Access Framework |
-| Android build | Blocked locally | No JDK or Android SDK in this Android proot environment |
+| Android file editor | In Progress | Native Kotlin UI; uses the Storage Access Framework; Android compile still being validated in CI |
+| Android build | In Progress | GitHub Actions Android SDK build |
 | Search | Planned | Project-wide search UI and backend |
 | Git | Planned | Repository status, diff, commit, branches |
 | LSP | Planned | Language-server configuration and protocol bridge |
