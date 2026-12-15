@@ -9,8 +9,8 @@
 | Terminal | Tested | Real Bash PTY on Linux |
 | Go/Python/npm run | Tested | Explicit run command; no scripts run on open |
 | Themes | Tested | Dark/light toggle |
-| Android file editor | In Progress | Native Kotlin UI; uses the Storage Access Framework; Android compile still being validated in CI |
-| Android build | In Progress | GitHub Actions Android SDK build |
+| Android file editor | Tested | Native Kotlin UI compiles; uses the Storage Access Framework; device runtime test remains |
+| Android build | Tested | GitHub Actions produced a debug APK; not production-signed |
 | Search | Planned | Project-wide search UI and backend |
 | Git | Planned | Repository status, diff, commit, branches |
 | LSP | Planned | Language-server configuration and protocol bridge |
@@ -18,4 +18,4 @@
 | Extensions | Planned | Signed packages and permission model |
 | Marketplace | Planned | Registry server and desktop client |
 | Developer Portal | Planned | Web account and publication management |
-| Windows/Linux release builds | In Progress | GitHub Actions workflow added; Windows runner and Linux packages not yet validated |
+| Windows/Linux release builds | Tested | GitHub Actions succeeded for Windows x64 and Linux x64 AppImage/DEB/RPM |

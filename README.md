@@ -20,9 +20,11 @@ terminal, language services, or code execution.
 Planned desktop features include full LSP/DAP integrations, Git, extensions,
 Marketplace/registry, and the developer portal.
 
-GitHub Actions is configured to build the Windows x64 desktop app, Linux x64
-AppImage/DEB/RPM packages, and Android debug APK. Those remote builds have not
-run yet.
+GitHub Actions successfully built the Windows x64 desktop app, Linux x64
+AppImage/DEB/RPM packages, and Android debug APK. The workflow artifacts are
+available from the repository's Actions page. The Android APK is debug-signed,
+not a production release; runtime testing on a physical Android device remains
+to be done.
 
 ## Run locally
 
