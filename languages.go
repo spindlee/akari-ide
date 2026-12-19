@@ -382,9 +382,16 @@ func languageCommand(language Language, mode, file, outDir, root string) (string
 }
 
 // shellQuote wraps a value so it survives one pass through a POSIX shell (or
-// cmd.exe on Windows).
+// cmd.exe on Windows). On Windows simple paths are left unquoted so cmd.exe
+// does not misparse a command whose first token is quoted.
 func shellQuote(value string) string {
 	if goruntime.GOOS == "windows" {
+		if value == "" {
+			return `""`
+		}
+		if !strings.ContainsAny(value, " \t\n\r\"&|<>^()%!") {
+			return value
+		}
 		return `"` + strings.ReplaceAll(value, `"`, `\"`) + `"`
 	}
 	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
