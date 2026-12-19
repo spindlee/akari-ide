@@ -8,16 +8,12 @@ import {
   OpenProject, ListDir, ReadFile, WriteFile, CreateFile, CreateDirectory, StartTerminal,
   TerminalWrite, StopTerminal, RunCommand, StopRun, DetectProject, SearchFiles,
   GetGitStatus, GetGitDiff, StageGitFiles, CommitGitChanges, GetSettings, SaveSettings,
-  ListExtensions, ChooseExtensionFolder, InstallExtension, SetExtensionEnabled, RemoveExtension
-} from '../wailsjs/go/main/App'
-import { EventsOn } from '../wailsjs/runtime/runtime'
-
-type FileEntry = {
-  name: string
-  path: string
-  isDir: boolean
-  size: number
-}
+  ListExtensions, ChooseExtensionFolder, InstallExtension, SetExtensionEnabled, RemoveExtension,
+  BuildFile, GetToolchains, eventsOn,
+  type BuildResult, type Diagnostic, type Extension, type FileEntry, type GitFile, type GitState,
+  type SearchMatch, type Settings
+} from './backend'
+import { SORTED_LANGUAGES, languageInfoById, languageInfoForFile, languageForFile } from './languages'
 
 type Tab = {
   path: string
@@ -26,31 +22,8 @@ type Tab = {
   dirty: boolean
 }
 
-type GitFile = { path: string, status: string }
-type GitState = { root: string, branch: string, files: GitFile[] }
-type SearchMatch = { path: string, line: number, content: string }
-type Extension = { id: string, name: string, version: string, description: string, enabled: boolean }
-type Settings = { theme: 'dark' | 'light', fontSize: number, wordWrap: boolean, minimap: boolean, autoSave: boolean, extensions: Record<string, boolean> }
+type Panel = 'terminal' | 'problems' | 'output'
 type MonacoEditorInstance = Parameters<NonNullable<ComponentProps<typeof Editor>['onMount']>>[0]
-
-function languageForFile(name: string) {
-  const ext = name.split('.').pop()?.toLowerCase()
-  const languages: Record<string, string> = {
-    go: 'go', ts: 'typescript', tsx: 'typescript', mts: 'typescript', cts: 'typescript',
-    js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript',
-    py: 'python', pyw: 'python', java: 'java', kt: 'kotlin', kts: 'kotlin', dart: 'dart',
-    c: 'c', h: 'c', cpp: 'cpp', cc: 'cpp', cxx: 'cpp', hpp: 'cpp', hxx: 'cpp',
-    cs: 'csharp', rs: 'rust', php: 'php', html: 'html', htm: 'html', css: 'css',
-    scss: 'scss', less: 'less', json: 'json', jsonc: 'json', yaml: 'yaml', yml: 'yaml',
-    md: 'markdown', mdx: 'markdown', sql: 'sql', xml: 'xml', svg: 'xml', xhtml: 'xml',
-    sh: 'shell', bash: 'shell', zsh: 'shell', ps1: 'powershell', psm1: 'powershell',
-    rb: 'ruby', r: 'r', lua: 'lua', pl: 'perl', swift: 'swift', scala: 'scala',
-    toml: 'ini', ini: 'ini', conf: 'ini', dockerfile: 'dockerfile', makefile: 'makefile'
-  }
-  if (name.toLowerCase() === 'dockerfile') return 'dockerfile'
-  if (name.toLowerCase() === 'makefile') return 'makefile'
-  return languages[ext || ''] || 'plaintext'
-}
 
 function FileTree({ entries, depth = 0, onOpen }: { entries: FileEntry[], depth?: number, onOpen: (entry: FileEntry) => void }) {
   const [openDirs, setOpenDirs] = useState<Record<string, FileEntry[]>>({})
@@ -114,6 +87,12 @@ function App() {
   const [gitDiffPath, setGitDiffPath] = useState('')
   const [gitCommitMessage, setGitCommitMessage] = useState('')
   const [extensions, setExtensions] = useState<Extension[]>([])
+  const [languageOverrides, setLanguageOverrides] = useState<Record<string, string>>({})
+  const [toolchains, setToolchains] = useState<Record<string, string>>({})
+  const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([])
+  const [outputText, setOutputText] = useState('')
+  const [panel, setPanel] = useState<Panel>('terminal')
+  const [busy, setBusy] = useState(false)
   const terminalHost = useRef<HTMLDivElement>(null)
   const terminal = useRef<Terminal | null>(null)
   const fitAddon = useRef<FitAddon | null>(null)
@@ -121,16 +100,27 @@ function App() {
 
   const activeTab = tabs.find(tab => tab.path === activePath)
   const theme = settings.theme
+  const activeLanguageInfo = activeTab
+    ? (languageInfoById(languageOverrides[activeTab.path] || '') || languageInfoForFile(activeTab.name))
+    : undefined
+  const activeLanguageId = activeTab
+    ? (languageOverrides[activeTab.path] || activeLanguageInfo?.id || '')
+    : ''
+  const activeMonacoLanguage = activeLanguageInfo?.monaco || (activeTab ? languageForFile(activeTab.name) : 'plaintext')
 
   useEffect(() => {
     GetSettings().then(value => {
-      setSettings(value as Settings)
+      setSettings(value)
       setSettingsLoaded(true)
     }).catch(err => {
       setStatus(`Could not load settings: ${String(err)}`)
       setSettingsLoaded(true)
     })
   }, [])
+
+  useEffect(() => {
+    GetToolchains().then(setToolchains).catch(() => setToolchains({}))
+  }, [project])
 
   useEffect(() => {
     if (!settingsLoaded) return
@@ -174,15 +164,27 @@ function App() {
       fitAddon.current = fit
     }
     xterm.onData(data => TerminalWrite(data).catch(() => undefined))
-    const offOutput = EventsOn('terminal-output', (data: string) => xterm.write(data))
-    const offExited = EventsOn('terminal-exited', () => xterm.writeln('\r\n[AKARI] Terminal process exited'))
-    const offRun = EventsOn('run-exited', (code: number) => setStatus(code === 0 ? 'Run completed' : 'Run failed'))
+    const offOutput = eventsOn<string>('terminal-output', data => xterm.write(String(data)))
+    const offExited = eventsOn('terminal-exited', () => xterm.writeln('\r\n[AKARI] Terminal process exited'))
+    const offRun = eventsOn<number>('run-exited', code => setStatus(code === 0 ? 'Run completed' : 'Run failed'))
+    const offBuild = eventsOn<BuildResult>('build-finished', result => {
+      if (result && Array.isArray(result.diagnostics)) {
+        setDiagnostics(result.diagnostics)
+      }
+      if (result && typeof result.output === 'string') {
+        setOutputText(result.output)
+      }
+      if (result && result.exitCode !== 0 && result.diagnostics?.length) {
+        setPanel('problems')
+      }
+    })
     const resize = () => fit.fit()
     window.addEventListener('resize', resize)
     return () => {
       offOutput()
       offExited()
       offRun()
+      offBuild()
       window.removeEventListener('resize', resize)
       xterm.dispose()
     }
@@ -267,7 +269,7 @@ function App() {
     }
     const detected = command.trim() || await DetectProject(project)
     if (!detected) {
-      setStatus('No supported project command detected; enter a command to run it explicitly')
+      setStatus('No supported project command detected; enter a command or use Run File on an open file')
       return
     }
     setCommand(detected)
@@ -279,11 +281,82 @@ function App() {
     }
   }
 
+  async function buildActive(mode: 'build' | 'run') {
+    if (!activeTab) {
+      setStatus('Open a file to compile or run')
+      return
+    }
+    if (activeTab.dirty) {
+      try {
+        await WriteFile(activeTab.path, activeTab.content)
+        setTabs(current => current.map(tab => tab.path === activeTab.path ? { ...tab, dirty: false } : tab))
+      } catch (err) {
+        setStatus(`Save before build failed: ${String(err)}`)
+        return
+      }
+    }
+    setBusy(true)
+    setPanel('terminal')
+    setDiagnostics([])
+    const label = activeLanguageInfo?.name || 'file'
+    setStatus(mode === 'build' ? `Compiling ${label}…` : `Running ${label}…`)
+    try {
+      const result = await BuildFile(activeTab.path, languageOverrides[activeTab.path] || '', mode)
+      setDiagnostics(result.diagnostics || [])
+      setOutputText(result.output || '')
+      if (result.exitCode === 0) {
+        setStatus(`${mode === 'build' ? 'Build' : 'Run'} finished in ${result.durationMs} ms`)
+      } else {
+        const count = result.diagnostics?.length || 0
+        setStatus(`${mode === 'build' ? 'Build' : 'Run'} failed (exit ${result.exitCode}${count ? `, ${count} problem${count === 1 ? '' : 's'}` : ''})`)
+        if (count) setPanel('problems')
+      }
+    } catch (err) {
+      setStatus(String(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function openDiagnostic(diagnostic: Diagnostic) {
+    const name = diagnostic.path.split(/[\\/]/).pop() || diagnostic.path
+    await openFile({ name, path: diagnostic.path, isDir: false, size: 0 })
+    window.setTimeout(() => {
+      const editor = editorRef.current
+      if (!editor) return
+      editor.revealLineInCenter(Math.max(1, diagnostic.line))
+      editor.setPosition({ lineNumber: Math.max(1, diagnostic.line), column: Math.max(1, diagnostic.column || 1) })
+      editor.focus()
+    }, 120)
+  }
+
+  function setLanguageForActive(languageId: string) {
+    if (!activeTab) {
+      setStatus('Open a file to choose its language')
+      return
+    }
+    setLanguageOverrides(current => {
+      const next = { ...current }
+      if (languageId) next[activeTab.path] = languageId
+      else delete next[activeTab.path]
+      return next
+    })
+    if (languageId) {
+      const info = languageInfoById(languageId)
+      setStatus(`Language for ${activeTab.name}: ${info?.name || languageId}`)
+    }
+  }
+
   function closeTab(path: string) {
     const tab = tabs.find(item => item.path === path)
     if (tab?.dirty && !window.confirm(`Close unsaved file ${tab.name}?`)) return
     const remaining = tabs.filter(item => item.path !== path)
     setTabs(remaining)
+    setLanguageOverrides(current => {
+      const next = { ...current }
+      delete next[path]
+      return next
+    })
     if (activePath === path) setActivePath(remaining.at(-1)?.path || '')
   }
 
@@ -405,6 +478,14 @@ function App() {
         event.preventDefault()
         fitAddon.current?.fit()
       }
+      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+        event.preventDefault()
+        buildActive('run')
+      }
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'b') {
+        event.preventDefault()
+        buildActive('build')
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -419,6 +500,7 @@ function App() {
           <button onClick={openProject}>File</button>
           <button onClick={() => setActivity('explorer')}>View</button>
           <button onClick={runProject}>Run</button>
+          <button onClick={() => buildActive('build')} disabled={!activeTab || busy}>Build</button>
           <button onClick={saveActive}>Save</button>
           <button onClick={() => updateSetting('theme', theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? 'Light' : 'Dark'}</button>
         </nav>
@@ -430,6 +512,7 @@ function App() {
           <button className={activity === 'search' ? 'active' : ''} onClick={() => setActivity('search')} title="Search">⌕</button>
           <button className={activity === 'git' ? 'active' : ''} onClick={() => { setActivity('git'); refreshGit() }} title="Source Control">⑂</button>
           <button className={activity === 'extensions' ? 'active' : ''} onClick={() => { setActivity('extensions'); refreshExtensions() }} title="Extensions">◫</button>
+          <button className={activity === 'languages' ? 'active' : ''} onClick={() => setActivity('languages')} title="Languages">文</button>
           <button className={activity === 'settings' ? 'active' : ''} onClick={() => setActivity('settings')} title="Settings">⚙</button>
         </aside>
 
@@ -501,6 +584,33 @@ function App() {
               {extensions.length === 0 && <div className="planned-state">No local extensions installed.</div>}
             </div>
           )}
+          {activity === 'languages' && (
+            <div className="sidebar-content">
+              <div className="planned-state">
+                {Object.keys(toolchains).length > 0
+                  ? '✓ marks languages whose compiler or interpreter is installed. Click a language to set the mode of the active file.'
+                  : 'Click a language to set the mode of the active file. Toolchain probing is not available in this build.'}
+              </div>
+              <div className="language-list">
+                {SORTED_LANGUAGES.map(language => {
+                  const tool = toolchains[language.id]
+                  const detected = !!tool && tool.length > 0
+                  return (
+                    <button
+                      key={language.id}
+                      className={`language-row ${activeLanguageId === language.id ? 'active' : ''}`}
+                      onClick={() => setLanguageForActive(language.id)}
+                      title={[language.note, language.toolchains?.join(' / '), tool].filter(Boolean).join(' — ') || language.id}
+                    >
+                      <span className="toolchain-dot" data-found={detected ? 'yes' : 'no'}>{detected ? '✓' : '·'}</span>
+                      <span className="language-name">{language.name}</span>
+                      <span className="language-ext">{language.extensions.slice(0, 2).map(ext => '.' + ext).join(' ')}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
           {activity === 'settings' && (
             <div className="sidebar-content settings-form">
               <label>Theme
@@ -532,7 +642,7 @@ function App() {
             <Editor
               height="calc(100% - 34px)"
               theme={theme === 'dark' ? 'vs-dark' : 'vs'}
-              language={languageForFile(activeTab.name)}
+              language={activeMonacoLanguage}
               value={activeTab.content}
               onMount={editor => { editorRef.current = editor }}
               onChange={value => setTabs(current => current.map(tab =>
@@ -553,20 +663,56 @@ function App() {
 
       <section className="bottom-panel">
         <div className="panel-header">
-          <div><button className="active">TERMINAL</button><button onClick={() => setStatus('Problems panel is planned')}>PROBLEMS</button><button onClick={() => setStatus('Output panel is planned')}>OUTPUT</button></div>
+          <div>
+            <button className={panel === 'terminal' ? 'active' : ''} onClick={() => { setPanel('terminal'); window.setTimeout(() => fitAddon.current?.fit(), 0) }}>TERMINAL</button>
+            <button className={panel === 'problems' ? 'active' : ''} onClick={() => setPanel('problems')}>PROBLEMS{diagnostics.length ? ` (${diagnostics.length})` : ''}</button>
+            <button className={panel === 'output' ? 'active' : ''} onClick={() => setPanel('output')}>OUTPUT</button>
+          </div>
           <div className="run-controls">
             <input value={command} onChange={event => setCommand(event.target.value)} placeholder="Command (go run .)" onKeyDown={event => event.key === 'Enter' && runProject()} />
-            <button onClick={runProject} title="Run">▶</button>
-            <button onClick={() => { StopRun(); StopTerminal(); }} title="Stop">■</button>
+            <button onClick={runProject} title="Run project command">▶</button>
+            <button onClick={() => buildActive('build')} disabled={!activeTab || busy} title="Compile active file (Ctrl+Shift+B)">⚙</button>
+            <button onClick={() => buildActive('run')} disabled={!activeTab || busy} title="Compile and run active file (Ctrl+Enter)">⏵</button>
+            <button onClick={() => { StopRun(); StopTerminal(); setBusy(false) }} title="Stop">■</button>
           </div>
         </div>
-        <div className="terminal-host" ref={terminalHost} />
+        <div className="panel-body">
+          <div className="terminal-host" ref={terminalHost} style={{ display: panel === 'terminal' ? 'block' : 'none' }} />
+          {panel === 'problems' && (
+            <div className="problems-list">
+              {diagnostics.length === 0
+                ? <div className="planned-state">No problems from the last build.</div>
+                : diagnostics.map((diagnostic, index) => (
+                  <button key={`${diagnostic.path}:${diagnostic.line}:${diagnostic.column}:${index}`} className={`problem severity-${diagnostic.severity}`} onClick={() => openDiagnostic(diagnostic)}>
+                    <span className="problem-icon">{diagnostic.severity === 'warning' ? '!' : diagnostic.severity === 'note' || diagnostic.severity === 'info' ? 'i' : '✕'}</span>
+                    <span className="problem-message">{diagnostic.message}</span>
+                    <span className="problem-location">{diagnostic.path.split(/[\\/]/).slice(-2).join('/')}:{diagnostic.line}:{diagnostic.column || 1}</span>
+                  </button>
+                ))
+              }
+            </div>
+          )}
+          {panel === 'output' && <pre className="output-view">{outputText || 'Run a build to see compiler output.'}</pre>}
+        </div>
       </section>
 
       <footer className="statusbar">
         <span>{gitState ? `⑂ ${gitState.branch || 'detached'}` : project ? 'No repository' : 'No project'}</span>
         <span className="status-message">{status}</span>
-        <span>{activeTab ? languageForFile(activeTab.name) : 'Plain Text'}</span>
+        {activeTab && (
+          <select
+            className="language-select"
+            value={languageOverrides[activeTab.path] || ''}
+            onChange={event => setLanguageForActive(event.target.value)}
+            title="Language mode for the active file"
+          >
+            <option value="">Auto: {activeLanguageInfo?.name || 'Plain Text'}</option>
+            {SORTED_LANGUAGES.map(language => (
+              <option key={language.id} value={language.id}>{language.name}</option>
+            ))}
+          </select>
+        )}
+        {!activeTab && <span>Plain Text</span>}
         <span>UTF-8</span>
         <span>LF</span>
       </footer>

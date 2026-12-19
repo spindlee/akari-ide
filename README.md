@@ -6,18 +6,31 @@ Linux, built with Go, Wails, React, TypeScript, and Monaco Editor.
 ## Features
 
 - Browse project folders; open and save files in Monaco with multiple tabs.
+- About 95 language modes, including C, C++, Rust, Go, Forth, Brainfuck,
+  Python, JavaScript/TypeScript, Java, Kotlin, C#, SQL, shell, HTML/CSS/JSON
+  and many more. Languages without a built-in Monaco mode get local Monarch
+  tokenizers, so highlighting works offline on desktop and Android.
+- Real compiler/run pipeline for each registered language: **Build** compiles
+  and **Run** executes a file through the configured toolchain, streams output
+  to the terminal/output panel, and shows parsed compiler diagnostics in the
+  Problems panel with click-to-jump. For example C/C++ use `cc`/`c++`,
+  Rust uses `rustc`, Go uses `go`, and Java uses `javac`/`java`.
+- Built-in engines for Brainfuck (transpiled to C when a C compiler is present,
+  with a Go interpreter fallback) and Forth (uses `gforth` when installed, with
+  a compact built-in VM covering core words, definitions, conditionals, loops,
+  variables and I/O otherwise).
+- Toolchain detection per language (shown in the Languages sidebar), a
+  language selector in the status bar, Ctrl/Cmd+Enter to run and
+  Ctrl/Cmd+Shift+B to build.
 - Project-wide text search, excluding common dependency/build directories and
   binary files.
 - Git status, diff, file staging, branch display, and commits.
 - Integrated terminal and explicit command execution. Project scripts are
   never run automatically on open.
-- Go, Python, Node.js/npm, TypeScript, Rust, Java, Kotlin/Gradle, Dart/Flutter,
-  CMake, Ruby, and PHP run-command detection where a recognizable project
-  marker is present. Commands can also be entered manually.
-- Monaco syntax highlighting for Go, Python, JavaScript/TypeScript, Java,
-  Kotlin, Dart, C/C++, C#, Rust, PHP, Ruby, Swift, Scala, Lua, Perl, R, SQL,
-  shell, PowerShell, HTML, CSS/SCSS, JSON, YAML, TOML/INI, XML, Dockerfiles,
-  Makefiles, and Markdown.
+- Marker-based project run-command detection for Go, Python, Node.js/npm,
+  TypeScript, Rust, Java, Kotlin/Gradle, Dart/Flutter, CMake, Make, Ruby, PHP
+  and more. Project scripts are never run automatically on open; commands are
+  only executed on explicit user action.
 - Dark/light theme, editor font size, word wrap, minimap, and optional
   debounced auto-save. Preferences are stored in the user's config directory.
 - Local extension package discovery, installation, enable/disable, and removal.
@@ -29,11 +42,16 @@ installing them.
 
 ## Supported platforms and packages
 
-GitHub Actions builds Windows x64 and Linux x64 packages:
+GitHub Actions builds Windows x64, Linux x64, and Android packages:
 
 - Windows: portable `akari-ide-windows-x64.zip` (EXE plus README) and the
   `akari-ide-windows-x64-setup.exe` NSIS installer.
 - Linux: AppImage, DEB, and RPM.
+- Android: debug APK built as the `akari-ide-android` workflow artifact (and
+  included in tagged releases). The Android shell packages the same Vite +
+  Monaco frontend in a native Kotlin WebView with SAF file access; compiler
+  execution/Git/terminal remain desktop features for now. See
+  [`android/README.md`](android/README.md).
 
 Create and push a version tag such as `v0.2.0` to build these packages and
 publish them as a GitHub Release. Pushes to `main` and pull requests run the
@@ -97,9 +115,12 @@ The current UI treats extensions as metadata/content only.
   only files the user staged.
 - Search caps its result count and file sizes and skips common generated
   directories.
-- Language highlighting does not imply LSP diagnostics, completion, or
-  debugging. LSP/DAP, the Marketplace, an isolated extension runtime, and
-  project-wide workspace restoration are not implemented yet.
+- Language compilation does not imply LSP completion or debugging: Build/Run
+  invoke the real CLI toolchains and parse compiler diagnostics, but language
+  servers, completion and DAP debugging are still planned.
+- On Android, editing/highlighting/search work offline over SAF storage, but
+  running compilers, Git, shell commands and extensions are not available in
+  the WebView shell yet; use the desktop app for those.
 - Extensions are not sandboxed and must not be trusted as executable add-ons.
 - The repository ships a simple original geometric AKARI mark. Character art
   is not bundled as the application icon.

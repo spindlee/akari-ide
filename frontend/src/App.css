@@ -88,7 +88,33 @@ button { color: inherit; }
 .run-controls input { width: 180px; border: 0; border-left: 1px solid #29292e; outline: 0; background: #18181b; color: #f4f0ec; padding: 0 8px; font-size: 12px; }
 .app-theme-light .run-controls input { background: #eeebe6; color: #18181b; }
 .run-controls button { width: 34px; border-left: 1px solid #29292e; color: var(--accent); font-size: 12px; }
-.terminal-host { min-height: 0; padding: 4px 8px 0; }
+.terminal-host { min-height: 0; height: 100%; padding: 4px 8px 0; box-sizing: border-box; }
+.panel-body { min-height: 0; overflow: hidden; }
+.problems-list { height: 100%; overflow: auto; }
+.problem { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 10px; border: 0; border-bottom: 1px solid #202026; background: transparent; color: #d6d2d5; text-align: left; font-size: 12px; cursor: pointer; }
+.app-theme-light .problem { border-color: #e2ddd5; color: #2c2a2f; }
+.problem:hover { background: #1d1d22; }
+.app-theme-light .problem:hover { background: #ece7e0; }
+.problem-icon { flex: none; width: 14px; color: var(--accent); }
+.problem.severity-warning .problem-icon { color: #e0a13a; }
+.problem.severity-note .problem-icon, .problem.severity-info .problem-icon { color: #6aa6e0; }
+.problem-message { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.problem-location { flex: none; color: #85838a; font-family: monospace; font-size: 11px; }
+.output-view { height: 100%; margin: 0; padding: 8px 10px; overflow: auto; box-sizing: border-box; white-space: pre-wrap; font-family: "Cascadia Code", "JetBrains Mono", monospace; font-size: 12px; color: #d6d2d5; }
+.app-theme-light .output-view { color: #2c2a2f; }
+.language-select { max-width: 190px; border: 1px solid #b92c33; border-radius: 3px; background: #c22f36; color: white; font-size: 11px; padding: 1px 4px; }
+.language-list { display: grid; }
+.language-row { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: 6px; width: 100%; padding: 5px 10px; border: 0; border-bottom: 1px solid #222227; background: transparent; color: #d6d2d5; text-align: left; font-size: 12px; cursor: pointer; }
+.app-theme-light .language-row { border-color: #e2ddd5; color: #2c2a2f; }
+.language-row:hover { background: #242428; }
+.app-theme-light .language-row:hover { background: #e2ddd5; }
+.language-row.active { background: #2a1d1f; color: var(--accent); }
+.app-theme-light .language-row.active { background: #f3dcd9; }
+.toolchain-dot { color: #5b5960; font-size: 11px; }
+.toolchain-dot[data-found="yes"] { color: #4fbf7a; }
+.language-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.language-ext { color: #77747c; font-family: monospace; font-size: 10px; }
+.menubar button:disabled, .run-controls button:disabled { opacity: .4; cursor: default; }
 .statusbar { display: flex; align-items: center; gap: 14px; background: #d9363e; color: white; font-size: 11px; padding: 0 8px; }
 .status-message { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 760px) {

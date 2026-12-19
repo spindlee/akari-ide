@@ -335,6 +335,42 @@ func (a *App) DetectProject(cwd string) string {
 			return "cmake -S . -B build && cmake --build build"
 		}
 	}
+	if _, err := os.Stat(filepath.Join(cwd, "Makefile")); err == nil {
+		return "make"
+	}
+	if _, err := os.Stat(filepath.Join(cwd, "build.zig")); err == nil {
+		return "zig build run"
+	}
+	if _, err := os.Stat(filepath.Join(cwd, "meson.build")); err == nil {
+		return "meson compile -C build"
+	}
+	if _, err := os.Stat(filepath.Join(cwd, "dune-project")); err == nil {
+		return "dune exec ./bin/main.exe"
+	}
+	if _, err := os.Stat(filepath.Join(cwd, "mix.exs")); err == nil {
+		return "mix run"
+	}
+	if _, err := os.Stat(filepath.Join(cwd, "shard.yml")); err == nil {
+		return "shards run"
+	}
+	if _, err := os.Stat(filepath.Join(cwd, "dub.json")); err == nil {
+		return "dub run"
+	}
+	if _, err := os.Stat(filepath.Join(cwd, "project.clj")); err == nil {
+		return "lein run"
+	}
+	if _, err := os.Stat(filepath.Join(cwd, "Package.swift")); err == nil {
+		return "swift run"
+	}
+	if _, err := os.Stat(filepath.Join(cwd, "stack.yaml")); err == nil {
+		return "stack run"
+	}
+	if _, err := os.Stat(filepath.Join(cwd, "deno.json")); err == nil {
+		return "deno task start"
+	}
+	if _, err := os.Stat(filepath.Join(cwd, "composer.json")); err == nil {
+		return "composer install && php -S localhost:8000"
+	}
 	return ""
 }
 
